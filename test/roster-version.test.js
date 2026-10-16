@@ -2,8 +2,16 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { rosterCollection } from "../roster-version.js";
 
-test("current and September 24 onwards use the updated roster", () => {
-  assert.equal(rosterCollection("A"), "students_A_20260924");
+test("current and October 16 onwards use the updated roster for each team", () => {
+  for (const team of ["A", "B", "C"]) {
+    assert.equal(rosterCollection(team), `students_${team}_20261016`);
+    assert.equal(rosterCollection(team, "2026-10-16"), `students_${team}_20261016`);
+    assert.equal(rosterCollection(team, "2026-10-17"), `students_${team}_20261016`);
+    assert.equal(rosterCollection(team, "2026-10-15"), `students_${team}_20260924`);
+  }
+});
+
+test("September dates keep their original roster versions", () => {
   assert.equal(rosterCollection("B", "2026-09-23"), "students_B_20260923");
   assert.equal(rosterCollection("C", "2026-09-24"), "students_C_20260924");
   assert.equal(rosterCollection("C", "2026-09-25"), "students_C_20260924");
