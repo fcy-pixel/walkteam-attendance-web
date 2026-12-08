@@ -492,19 +492,38 @@ function detectActionFromText(text) {
     return { action: `transfer:${targetTeam}`, targetTeam, time, detail: "" };
   }
   if (/活動取消|取消活動|停課|冇課託|無課託|沒課託|唔使課託|不用課託|唔去課託|唔上課託|唔上功輔|唔使留校|不用留校|照常?跟(?:歸程)?隊|改跟歸程隊|照跟隊/.test(normalized)) {
-    const detailMatch = /(活動取消|停課|冇課託|無課託|沒課託|不用課託|唔使課託|不用留校|唔使留校)/.exec(normalized);
-    return { action: "cancel_activity", targetTeam: "", time: "", detail: detailMatch ? detailMatch[1] : "今日活動取消" };
+    let detail = "今日活動取消";
+    if (/停課/.test(normalized)) detail = "今日停課";
+    else if (/冇課託|無課託|沒課託|唔使課託|不用課託|唔去課託|唔上課託/.test(normalized)) detail = "不用參加課託";
+    else if (/唔上功輔/.test(normalized)) detail = "不用參加功課輔導";
+    else if (/唔使留校|不用留校/.test(normalized)) detail = "不用留校";
+    return { action: "cancel_activity", targetTeam: "", time: "", detail };
   }
   if (/早退|提早離校|提早走|早走|提早接|提早放學|中途走/.test(normalized)) {
     return { action: "skip:early_leave", targetTeam: "", time, detail: "" };
   }
   if (/缺席|病假|事假|請假|冇返|沒返|唔返|不返|發燒|唔舒服|不適|嘔吐|肚痛|看醫生|睇醫生/.test(normalized)) {
-    const detailMatch = /(病假|事假|請假|發燒|唔舒服|不適|看醫生|睇醫生)/.exec(normalized);
-    return { action: "skip:absent", targetTeam: "", time: "", detail: detailMatch ? detailMatch[1] : "" };
+    const detailMap = [
+      [/病假/, "病假"],
+      [/事假/, "事假"],
+      [/發燒/, "發燒"],
+      [/唔舒服|不適/, "身體不適"],
+      [/睇醫生|看醫生/, "求診"],
+      [/請假/, "請假"],
+    ];
+    const matched = detailMap.find(([re]) => re.test(normalized));
+    return { action: "skip:absent", targetTeam: "", time: "", detail: matched ? matched[1] : "" };
   }
   if (/家長接|自接|自行接|媽媽接|爸爸接|父母接|婆婆接|爺爺接|嫲嫲接|公公接|姐姐接|工人接|家人接|親友接|親屬接|到校接|接放學|接走|家長到校/.test(normalized)) {
-    const detailMatch = /(媽媽接|爸爸接|婆婆接|爺爺接|嫲嫲接|公公接|姐姐接|工人接|家人接|親友接)/.exec(normalized);
-    return { action: "skip:parent_pickup", targetTeam: "", time, detail: detailMatch ? detailMatch[1] : "" };
+    const detailMap = [
+      [/媽媽接/, "母親接回"],
+      [/爸爸接/, "父親接回"],
+      [/工人接|姐姐接/, "家傭接回"],
+      [/婆婆接|爺爺接|嫲嫲接|公公接/, "長輩接回"],
+      [/親友接|親屬接|家人接/, "親友接回"],
+    ];
+    const matched = detailMap.find(([re]) => re.test(normalized));
+    return { action: "skip:parent_pickup", targetTeam: "", time, detail: matched ? matched[1] : "" };
   }
   if (/自行放學|自行回家|自己返|自己走|自己回家|自行離校/.test(normalized)) {
     return { action: "skip:self_home", targetTeam: "", time: "", detail: "" };

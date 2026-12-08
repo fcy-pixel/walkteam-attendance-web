@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>歸程隊 點名</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231e3a5f'/><text x='50' y='64' text-anchor='middle' font-family='Arial' font-size='40' font-weight='700' fill='white'>WT</text></svg>">
-  <link rel="stylesheet" href="style.css?v=20261208-dismissal-import">
+  <link rel="stylesheet" href="style.css?v=20261208-written-zh">
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
 </head>
@@ -36,7 +36,7 @@
             <label for="dismissal-date-picker">預設生效日期</label>
             <div class="date-quick-bar">
               <button type="button" class="btn-chip active" id="date-preset-today">今日</button>
-              <button type="button" class="btn-chip" id="date-preset-tomorrow">聽日</button>
+              <button type="button" class="btn-chip" id="date-preset-tomorrow">明日</button>
               <input type="date" id="dismissal-date-picker" class="input-field date-picker-input" aria-label="選擇生效日期">
               <button type="button" class="btn-outline date-add-btn" id="date-add-multi-btn" title="同時套用至多個日期">＋多日</button>
             </div>
@@ -62,8 +62,8 @@
         </div>
 
         <label for="attendance-names">WhatsApp／eClass 訊息或姓名清單</label>
-        <textarea id="attendance-names" class="input-field" rows="5" maxlength="30000" placeholder="例：&#10;3信陳大文今日家長接，唔跟隊&#10;4望(12)林小明 12:30早退&#10;5愛張小美聽日課託；2信黃小華活動取消照跟隊&#10;1信新同學星期三臨時跟B隊" aria-describedby="attendance-names-help"></textarea>
-        <p id="attendance-names-help">可直接貼上整段 WhatsApp 群組訊息或 eClass 通告，系統會按三隊名單自動抽人，並識別「聽日／星期三／12月10日」等日期。</p>
+        <textarea id="attendance-names" class="input-field" rows="5" maxlength="30000" placeholder="例：&#10;3信陳大文今日家長接回，不跟歸程隊&#10;4望(12)林小明 12:30早退&#10;5愛張小美明日課託；2信黃小華活動取消，照常跟隊&#10;1信何小寶星期三臨時跟隨B隊" aria-describedby="attendance-names-help"></textarea>
+        <p id="attendance-names-help">可直接貼上整段 WhatsApp 群組訊息或 eClass 通告，系統會按三隊名單自動配對學生，並識別「明日／星期三／12月10日」等日期。</p>
       </div>
 
       <div class="import-action-row">
@@ -72,10 +72,10 @@
       </div>
 
       <details class="quick-manual-box" id="quick-manual-box">
-        <summary>手動快搜補入 / 新增臨時跟隊學生</summary>
+        <summary>手動搜尋補入／新增臨時跟隊學生</summary>
         <div class="quick-manual-body">
           <div class="manual-block">
-            <label for="quick-student-search">跨 A、B、C 三隊快搜（打錯名或只知班號時使用）</label>
+            <label for="quick-student-search">跨 A、B、C 三隊搜尋（姓名有誤或僅知班號時使用）</label>
             <input type="text" id="quick-student-search" class="input-field" placeholder="輸入班級（如 3信）、學號或姓名…">
             <div id="quick-student-results" class="quick-search-results"></div>
           </div>
@@ -92,7 +92,7 @@
               </select>
             </div>
             <div class="temp-join-foot">
-              <input type="text" id="temp-join-note" class="input-field" placeholder="備註（選填，如：今日跟姊姊返屋企）" maxlength="80">
+              <input type="text" id="temp-join-note" class="input-field" placeholder="備註（選填，如：今日跟隨姊姊回家）" maxlength="80">
               <button type="button" class="btn-outline" id="add-temp-join-btn">加入預覽</button>
             </div>
           </div>
@@ -238,6 +238,6 @@
 
 </div>
 
-<script type="module" src="app.js?v=20261208-dismissal-import"></script>
+<script type="module" src="app.js?v=20261208-written-zh"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@ import {
   parseCsv,
   parseDismissalMessages,
   tempStudentId,
-} from "./attendance-import.js?v=20261208-dismissal-import";
+} from "./attendance-import.js?v=20261208-written-zh";
 import { AttendanceOutbox, makeIntent, makeFirestoreCommit, openOutbox, syncPresentation } from "./sync-engine.js?v=20261208-dismissal-import";
 import { rosterCollection } from "./roster-version.js?v=20261016-roster";
 
@@ -1472,7 +1472,7 @@ function formatDateChipLabel(iso) {
   const wdShort = ["日", "一", "二", "三", "四", "五", "六"][d.getUTCDay()];
   const md = `${Number(m[2])}/${Number(m[3])} (${wdShort})`;
   if (iso === td) return `${md} 今日`;
-  if (iso === tm) return `${md} 聽日`;
+  if (iso === tm) return `${md} 明日`;
   return md;
 }
 
@@ -1641,7 +1641,7 @@ async function handleQuickStudentSearch() {
             targetTeam: getActionMeta(action).targetTeam || "",
             note: formatDismissalNote(action, { fromTeam: student.team, targetTeam: getActionMeta(action).targetTeam || "" }),
             noteEdited: false,
-            sourceSnippet: "手動跨隊快搜加入",
+            sourceSnippet: "手動搜尋加入",
             ambiguous: false,
             candidates: [],
             isNewTemp: false,
@@ -1863,7 +1863,7 @@ function renderAttendanceImportPreview() {
     </div>
     <div class="ai-team-summary">${counts.map(item => `<span>${item.team}隊 <strong>${item.count}</strong> 筆</span>`).join("")}</div>
     ${draftDuplicateCount ? `<p class="caption">已自動略過 ${draftDuplicateCount} 筆重複項目。</p>` : ""}
-    ${draftImportItems.length ? `<div class="ai-result-list">${rowsHtml}</div>` : `<div class="info-box">訊息中未找到屬於 A、B、C 隊的學生；可用上方「手動快搜補入 / 新增臨時跟隊學生」直接加入。</div>`}
+    ${draftImportItems.length ? `<div class="ai-result-list">${rowsHtml}</div>` : `<div class="info-box">訊息中未找到屬於 A、B、C 隊的學生；可使用上方「手動搜尋補入／新增臨時跟隊學生」直接加入。</div>`}
     ${draftUnmatched.length ? `<div class="ai-unmatched"><strong>未配對內容（${draftUnmatched.length}，可能非歸程隊成員）</strong><div>${draftUnmatched.map(item => escHtml(typeof item === "string" ? item : `${item.text || "未知"}`)).join("；")}</div></div>` : ""}
     ${draftImportItems.length ? `<button type="button" class="btn-primary full-width" id="apply-ai-attendance-btn" ${checkedItems.length ? "" : "disabled"}>確認套用 ${checkedItems.length} 筆放學調動</button>` : ""}`;
   preview.style.display = "block";
