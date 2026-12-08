@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261208-collapsible">
+  <link rel="stylesheet" href="style.css?v=20261208-bulk-absent">
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
 </head>
@@ -72,6 +72,7 @@
       <div class="sheet-mode-bar">
         <div class="entry-mode-tabs" role="tablist" aria-label="登記模式">
           <button type="button" class="entry-mode-tab active" data-mode="roster" role="tab" aria-selected="true">歸程隊學生</button>
+          <button type="button" class="entry-mode-tab" data-mode="bulk" role="tab" aria-selected="false">批量缺席／早退</button>
           <button type="button" class="entry-mode-tab" data-mode="temp" role="tab" aria-selected="false">臨時跟隊學生</button>
         </div>
       </div>
@@ -138,7 +139,29 @@
         </div>
       </div>
 
-      <!-- Mode 2: Temporary Join (Non-roster Student) -->
+      <!-- Mode 2: Bulk Absent / Early Leave Name-List Matching -->
+      <div id="mode-bulk" class="entry-mode-panel" style="display:none">
+        <div class="sheet-row">
+          <div class="bulk-type-row">
+            <label class="sheet-label" for="attendance-list-type">通報類別</label>
+            <select id="attendance-list-type" class="select-field bulk-type-select">
+              <option value="absent">缺席</option>
+              <option value="early_leave">早退</option>
+            </select>
+          </div>
+          <label class="sheet-label" for="attendance-names">學生姓名清單或文字段落</label>
+          <textarea id="attendance-names" class="input-field bulk-textarea" rows="5" maxlength="20000" placeholder="陳大文&#10;李小明" aria-describedby="attendance-names-help"></textarea>
+          <p id="attendance-names-help" class="bulk-help">可貼上姓名清單（一行一個或以逗號、頓號分隔）或整段文字，系統將自動配對 A、B、C 三隊學生。</p>
+        </div>
+
+        <div class="sheet-footer bulk-footer">
+          <button type="button" class="btn-primary full-width" id="process-attendance-list-btn" disabled>配對 A、B、C 三隊</button>
+        </div>
+
+        <div id="bulk-match-preview" class="bulk-match-preview" aria-live="polite" style="display:none"></div>
+      </div>
+
+      <!-- Mode 3: Temporary Join (Non-roster Student) -->
       <div id="mode-temp" class="entry-mode-panel" style="display:none">
         <div class="sheet-row">
           <span class="sheet-label">填寫臨時跟隊學生資料（原名單未有之學生）</span>
@@ -284,6 +307,6 @@
 
 </div>
 
-<script type="module" src="app.js?v=20261208-collegiate-ui"></script>
+<script type="module" src="app.js?v=20261208-bulk-absent"></script>
 </body>
 </html>

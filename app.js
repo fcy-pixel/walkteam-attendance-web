@@ -5,10 +5,11 @@ import {
   formatDismissalNote,
   formatSchoolClass,
   getActionMeta,
+  matchAttendanceNames,
   normalizeClassKey,
   parseCsv,
   tempStudentId,
-} from "./attendance-import.js?v=20261208-written-zh";
+} from "./attendance-import.js?v=20261208-bulk-absent";
 import { AttendanceOutbox, makeIntent, makeFirestoreCommit, openOutbox, syncPresentation } from "./sync-engine.js?v=20261208-dismissal-import";
 import { rosterCollection } from "./roster-version.js?v=20261016-roster";
 
@@ -78,6 +79,8 @@ let attendanceFormBusy = false;
 let selectedImportDates = [];
 let selectedRosterStudents = [];
 let selectedDismissalAction = "skip:parent_pickup";
+let bulkMatchAnalysis = null;
+let bulkMatchRoster = [];
 let attendanceRosterCache = null;
 let attendanceRosterPromise = null;
 let attendanceRosterCachedAt = 0;
@@ -1616,9 +1619,16 @@ function initAttendanceImportEvents() {
         t.setAttribute("aria-selected", String(active));
       });
       document.getElementById("mode-roster").style.display = mode === "roster" ? "block" : "none";
+      document.getElementById("mode-bulk").style.display = mode === "bulk" ? "block" : "none";
       document.getElementById("mode-temp").style.display = mode === "temp" ? "block" : "none";
     });
   });
+
+  // Bulk absent / early leave text matching
+  const invalidateBulk = () => { resetBulkMatchPreview(); setAttendanceFormBusy(false); };
+  document.getElementById("attendance-names")?.addEventListener("input", invalidateBulk);
+  document.getElementById("attendance-list-type")?.addEventListener("change", invalidateBulk);
+  document.getElementById("process-attendance-list-btn")?.addEventListener("click", processBulkAttendanceList);
 
   // Class filter & search
   document.getElementById("quick-class-filter")?.addEventListener("change", handleQuickStudentSearch);
@@ -1720,6 +1730,154 @@ function setAttendanceFormBusy(busy) {
   if (submitRoster) submitRoster.disabled = busy || !selectedRosterStudents.length;
   const submitTemp = document.getElementById("submit-temp-join-btn");
   if (submitTemp) submitTemp.disabled = busy;
+  const namesEl = document.getElementById("attendance-names");
+  const typeEl = document.getElementById("attendance-list-type");
+  const matchBtn = document.getElementById("process-attendance-list-btn");
+  const applyBulkBtn = document.getElementById("apply-bulk-match-btn");
+  if (namesEl) namesEl.disabled = busy;
+  if (typeEl) typeEl.disabled = busy;
+  if (matchBtn) matchBtn.disabled = busy || !(namesEl?.value || "").trim();
+  if (applyBulkBtn) applyBulkBtn.disabled = busy || !document.querySelector(".bulk-result-check:checked");
+}
+
+function resetBulkMatchPreview() {
+  bulkMatchAnalysis = null;
+  bulkMatchRoster = [];
+  const preview = document.getElementById("bulk-match-preview");
+  if (!preview) return;
+  preview.style.display = "none";
+  preview.innerHTML = "";
+}
+
+async function processBulkAttendanceList() {
+  if (attendanceFormBusy) return;
+  const text = document.getElementById("attendance-names")?.value || "";
+  const type = document.getElementById("attendance-list-type")?.value || "absent";
+  if (!text.trim()) return;
+
+  setAttendanceFormBusy(true);
+  showLoading("正在配對 A、B、C 三隊名單…");
+  resetBulkMatchPreview();
+  try {
+    bulkMatchRoster = await loadAllTeamStudents();
+    if (!bulkMatchRoster.length) throw new Error("A、B、C 三隊尚未有學生名單。");
+    bulkMatchAnalysis = matchAttendanceNames(text, bulkMatchRoster, type);
+    renderBulkMatchPreview();
+  } catch (e) {
+    console.error(e);
+    showToast(e.message || "名單配對失敗", "error");
+  } finally {
+    hideLoading();
+    setAttendanceFormBusy(false);
+  }
+}
+
+function renderBulkMatchPreview() {
+  const preview = document.getElementById("bulk-match-preview");
+  if (!preview) return;
+  const analysis = bulkMatchAnalysis || {};
+  const results = Array.isArray(analysis.records) ? analysis.records : [];
+  const studentCount = new Set(results.map(r => r.studentId)).size;
+  const unmatched = Array.isArray(analysis.unmatched) ? analysis.unmatched : [];
+  const dates = selectedImportDates.length ? selectedImportDates : [todayStr()];
+  const dateText = dates.map(formatDateChipLabel).join("、");
+  const counts = ["A", "B", "C"].map(team => ({
+    team,
+    count: results.filter(r => r.team === team).length,
+  }));
+
+  const rowsHtml = results.map((result, index) => {
+    const typeLabel = result.type === "early_leave" ? "早退" : "缺席";
+    const teamClass = `team-${String(result.team || "a").toLowerCase()}`;
+    return `
+      <label class="bulk-result-row">
+        <input type="checkbox" class="bulk-result-check" data-index="${index}" checked>
+        <span class="bulk-result-main">
+          <span class="bulk-result-heading">
+            <strong>${escHtml(result.name)}</strong>
+            <span class="ai-team-badge ${teamClass}">${escHtml(result.team)}隊</span>
+            <span>${escHtml(result.class || "")} ${escHtml(result.number || "")}號</span>
+            <span class="bulk-type-badge">${typeLabel}</span>
+          </span>
+          <span class="bulk-result-note">${escHtml(result.note || "")}</span>
+        </span>
+      </label>`;
+  }).join("");
+
+  preview.innerHTML = `
+    <div class="bulk-preview-head">
+      <strong>配對結果：共 ${studentCount} 人</strong>
+      <span>套用日期：${escHtml(dateText)}</span>
+    </div>
+    <div class="bulk-team-summary">${counts.map(item => `<span>${item.team}隊 <strong>${item.count}</strong> 人</span>`).join("")}</div>
+    ${analysis.duplicateCount ? `<p class="caption">已略過 ${analysis.duplicateCount} 筆重複項目。</p>` : ""}
+    ${results.length ? `<div class="bulk-result-list">${rowsHtml}</div>` : `<div class="info-box">未找到屬於 A、B、C 隊的學生，未有任何資料更改。</div>`}
+    ${unmatched.length ? `<div class="bulk-unmatched"><strong>未能配對（${unmatched.length}）</strong><div>${unmatched.map(item => escHtml(`${item.text}（${item.reason}）`)).join("；")}</div></div>` : ""}
+    ${results.length ? `<button type="button" class="btn-primary full-width" id="apply-bulk-match-btn">確認標記為不跟歸程隊</button>` : ""}`;
+  preview.style.display = "block";
+
+  document.getElementById("apply-bulk-match-btn")?.addEventListener("click", confirmBulkAttendanceApply);
+  preview.querySelectorAll(".bulk-result-check").forEach(cb => cb.addEventListener("change", () => setAttendanceFormBusy(attendanceFormBusy)));
+}
+
+async function confirmBulkAttendanceApply() {
+  if (!bulkMatchAnalysis || attendanceFormBusy) return;
+  const selected = [...document.querySelectorAll(".bulk-result-check:checked")]
+    .map(input => bulkMatchAnalysis.records[Number(input.dataset.index)])
+    .filter(Boolean);
+  if (!selected.length) {
+    showToast("請至少勾選一名學生", "error");
+    return;
+  }
+
+  const dates = selectedImportDates.length ? selectedImportDates : [todayStr()];
+  const items = [];
+  selected.forEach(result => {
+    const actionKey = result.type === "early_leave" ? "skip:early_leave" : "skip:absent";
+    dates.forEach(date => {
+      items.push({
+        date,
+        name: result.name,
+        class: result.class || "",
+        number: String(result.number || ""),
+        team: result.team,
+        studentId: result.studentId,
+        action: actionKey,
+        targetTeam: "",
+        note: result.note || formatDismissalNote(actionKey),
+        isNewTemp: false,
+      });
+    });
+  });
+
+  const selectedKeys = new Set(selected.map(r => `${r.team}/${r.studentId}`));
+  const remainingNames = [
+    ...bulkMatchAnalysis.unmatched.map(u => u.text),
+    ...bulkMatchAnalysis.records.filter(r => !selectedKeys.has(`${r.team}/${r.studentId}`)).map(r => r.name),
+  ];
+
+  setAttendanceFormBusy(true);
+  showLoading("正在套用缺席／早退名單…");
+  try {
+    const ops = await applyDismissalImport(items);
+    const teamText = ["A", "B", "C"]
+      .map(team => `${team}隊 ${ops.filter(op => op.team === team).length} 筆`)
+      .filter(s => !s.endsWith(" 0 筆"))
+      .join("、");
+    const dateText = dates.map(formatDateChipLabel).join("、");
+    const summary = `已標記 ${selected.length} 人不跟歸程隊（${teamText}｜${dateText}）`;
+    showToast("已完成登記並開始同步", "success");
+    resetBulkMatchPreview();
+    const namesEl = document.getElementById("attendance-names");
+    if (namesEl) namesEl.value = remainingNames.join("\n");
+    showEntryResult("缺席／早退名單已套用", summary);
+  } catch (e) {
+    console.error(e);
+    showToast(`套用失敗：${e.message}`, "error");
+  } finally {
+    hideLoading();
+    setAttendanceFormBusy(false);
+  }
 }
 
 function showEntryResult(title, detail) {

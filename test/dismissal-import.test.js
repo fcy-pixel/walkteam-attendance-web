@@ -4,6 +4,7 @@ import {
   extractDatesFromText,
   parseDismissalMessages,
   formatDismissalNote,
+  matchAttendanceNames,
 } from "../attendance-import.js";
 import { fieldState, makeIntent } from "../sync-engine.js";
 
@@ -156,4 +157,15 @@ test("sync-engine tracks activity and temp field groups cleanly", () => {
   assert.equal(intent.target, "B/2026-12-10/A_3信_1_陳大文");
   assert.equal(intent.expected.temp.temporaryMember, false);
   assert.match(formatDismissalNote("temp_join:B", { fromTeam: "A", targetTeam: "B" }), /由A隊臨時轉入/);
+});
+
+test("matchAttendanceNames matches both plain name lists and paragraph text", () => {
+  const plain = matchAttendanceNames("陳大文\n林小明", sampleRoster, "absent");
+  assert.equal(plain.records.length, 2);
+  assert.equal(plain.unmatched.length, 0);
+
+  const paragraph = matchAttendanceNames("今日缺席名單：3信陳大文、4望林小明及3望陳小明，請老師留意。", sampleRoster, "absent");
+  assert.equal(paragraph.records.length, 3);
+  assert.deepEqual(paragraph.records.map(r => r.name), ["陳大文", "林小明", "陳小明"]);
+  assert.equal(paragraph.records[2].team, "B");
 });

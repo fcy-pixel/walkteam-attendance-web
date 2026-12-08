@@ -232,34 +232,62 @@ export function matchAttendanceNames(text, roster, type = "absent") {
     .flatMap(line => stripListMarker(line).split(/[,、;；\t]+/))
     .map(stripListMarker).filter(Boolean);
   if (!names.length) throw new Error("請輸入至少一個學生姓名。");
-  const rosterByName = new Map();
-  roster.forEach(student => {
-    const key = normalizeText(student.name);
-    if (!key) return;
-    const candidates = rosterByName.get(key) || [];
-    candidates.push(student);
-    rosterByName.set(key, candidates);
-  });
-  const records = [], unmatched = [], seen = new Set();
+  const lookup = buildRosterLookup(roster);
+  const rosterByName = lookup.byName;
+  const records = [], unmatched = [], seenStudentKeys = new Set(), seenTextKeys = new Set();
   let duplicateCount = 0;
-  names.forEach(name => {
-    const key = normalizeText(name);
-    if (seen.has(key)) { duplicateCount++; return; }
-    seen.add(key);
-    const candidates = rosterByName.get(key) || [];
+
+  const pushMatched = (candidates, rawText) => {
     const first = candidates[0];
-    const sharedStudent = candidates.length > 1 && first.id && clean(first.class) && normalizeNumber(first.number)
-      && candidates.every(student => student.id === first.id && rosterKey(student) === rosterKey(first) && /^[ABC]$/.test(student.team))
-      && new Set(candidates.map(student => student.team)).size === candidates.length;
+    const sharedStudent = isSharedSameStudent(candidates);
     if (candidates.length !== 1 && !sharedStudent) {
-      unmatched.push({ text: name, reason: candidates.length
-        ? `同名學生，請核對：${candidates.map(s => `${s.team}隊 ${s.class} ${s.number}號`).join("；")}`
-        : "三隊名單找不到相符姓名，請檢查拼寫" });
+      unmatched.push({ text: rawText, reason: `同名學生，請核對：${candidates.map(s => `${s.team}隊 ${s.class} ${s.number}號`).join("；")}` });
       return;
     }
-    candidates.forEach(student => records.push({ name: student.name, class: student.class || "", number: String(student.number || ""),
-      team: student.team, studentId: student.id, type, note: makeNote(type, "", "", "", ""),
-      matchMethod: sharedStudent ? "same_student_multiple_teams" : "unique_name" }));
+    candidates.forEach(student => {
+      const sk = `${student.team}\u0000${student.id}`;
+      if (seenStudentKeys.has(sk)) { duplicateCount++; return; }
+      seenStudentKeys.add(sk);
+      records.push({
+        name: student.name,
+        class: student.class || "",
+        number: String(student.number || ""),
+        team: student.team,
+        studentId: student.id,
+        type,
+        note: makeNote(type, "", "", "", ""),
+        matchMethod: sharedStudent ? "same_student_multiple_teams" : "unique_name",
+      });
+    });
+  };
+
+  names.forEach(name => {
+    const key = normalizeText(name);
+    if (!key) return;
+    if (seenTextKeys.has(key)) { duplicateCount++; return; }
+    seenTextKeys.add(key);
+
+    // 1. Exact full-name match (original behavior)
+    const exactCandidates = rosterByName.get(key) || [];
+    if (exactCandidates.length) {
+      pushMatched(exactCandidates, name);
+      return;
+    }
+
+    // 2. Paragraph / class+name substring scan against A/B/C roster
+    const hits = findRosterMatchesInSegment(name, lookup);
+    if (hits.length) {
+      hits.forEach((hit, idx) => {
+        const prevEnd = idx > 0 ? hits[idx - 1].end : 0;
+        const nextStart = idx + 1 < hits.length ? hits[idx + 1].start : name.length;
+        const snippet = name.slice(Math.max(prevEnd, hit.start - 10), Math.min(nextStart, hit.end + 10));
+        const narrowed = narrowCandidates(hit.entry.students, snippet);
+        pushMatched(narrowed, hit.entry.rawName);
+      });
+      return;
+    }
+
+    unmatched.push({ text: name, reason: "三隊名單找不到相符姓名，請檢查拼寫" });
   });
   return { records, unmatched, duplicateCount };
 }
