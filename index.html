@@ -4,54 +4,94 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>歸程隊 點名</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231e3a5f'/><text x='50' y='64' text-anchor='middle' font-family='Arial' font-size='40' font-weight='700' fill='white'>WT</text></svg>">
-  <link rel="stylesheet" href="style.css?v=20261208-simple-entry">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%2316294b'/><text x='50' y='64' text-anchor='middle' font-family='Arial' font-size='40' font-weight='700' fill='white'>WT</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=20261208-collegiate-ui">
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
 </head>
 <body>
 
-<!-- ═══ Login Screen ═══ -->
+<!-- ═══ Home Screen ═══ -->
 <div id="login-screen">
-  <div class="login-box home-box">
-    <div class="home-brand">
-      <div class="login-icon"><img src="school-logo.png" alt="基慈學校校章"></div>
-      <div>
-        <h2>歸程隊</h2>
-        <p class="login-sub">學生點名及放學調動</p>
+  <div class="dispatch-shell">
+    <!-- School Masthead -->
+    <header class="school-masthead">
+      <div class="masthead-brand">
+        <div class="crest-wrap"><img src="school-logo.png" alt="基慈小學校章"></div>
+        <div class="masthead-copy">
+          <div class="masthead-school">中華基督教會基慈小學</div>
+          <h1>歸程隊點名與放學調動</h1>
+        </div>
       </div>
-    </div>
+      <div class="masthead-date-pill" id="home-today-label">--</div>
+    </header>
 
-    <section class="home-ai-card" aria-labelledby="home-ai-title">
-      <div class="home-section-head">
+    <!-- Direct Team Route Bar -->
+    <section class="route-launcher" aria-label="進入歸程隊點名">
+      <div class="route-launcher-label">進入點名名單</div>
+      <div class="route-grid">
+        <button type="button" class="route-btn route-a" data-enter-team="A">
+          <span class="route-code">A</span>
+          <span class="route-meta">
+            <strong>歸程隊 A 隊</strong>
+            <span>進入當日點名</span>
+          </span>
+        </button>
+        <button type="button" class="route-btn route-b" data-enter-team="B">
+          <span class="route-code">B</span>
+          <span class="route-meta">
+            <strong>歸程隊 B 隊</strong>
+            <span>進入當日點名</span>
+          </span>
+        </button>
+        <button type="button" class="route-btn route-c" data-enter-team="C">
+          <span class="route-code">C</span>
+          <span class="route-meta">
+            <strong>歸程隊 C 隊</strong>
+            <span>進入當日點名</span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <section id="pending-home" class="pending-panel" aria-live="polite" hidden></section>
+
+    <!-- Dismissal Change Sheet -->
+    <main class="dispatch-sheet" aria-labelledby="home-ai-title">
+      <div class="sheet-header">
         <div>
-          <h3 id="home-ai-title">登記放學調動</h3>
-          <p>選擇日期與學生即可登記放學變動，即時同步至 A、B、C 三隊。</p>
+          <h2 id="home-ai-title">登記放學調動</h2>
+          <p>即時同步至 A、B、C 三隊當日或指定日期點名冊</p>
+        </div>
+        <div class="entry-mode-tabs" role="tablist" aria-label="登記模式">
+          <button type="button" class="entry-mode-tab active" data-mode="roster" role="tab" aria-selected="true">歸程隊學生</button>
+          <button type="button" class="entry-mode-tab" data-mode="temp" role="tab" aria-selected="false">臨時跟隊學生</button>
         </div>
       </div>
 
-      <!-- Date Bar -->
-      <div class="simple-section">
-        <label class="simple-label" for="dismissal-date-picker">生效日期</label>
+      <!-- Date Band -->
+      <div class="sheet-row">
+        <div class="sheet-row-head">
+          <label class="sheet-label" for="dismissal-date-picker">生效日期</label>
+          <div id="dismissal-date-chips" class="date-chips" aria-live="polite"></div>
+        </div>
         <div class="date-quick-bar">
-          <button type="button" class="btn-chip active" id="date-preset-today">今日</button>
-          <button type="button" class="btn-chip" id="date-preset-tomorrow">明日</button>
+          <div class="segmented-dates">
+            <button type="button" class="seg-btn active" id="date-preset-today">今日</button>
+            <button type="button" class="seg-btn" id="date-preset-tomorrow">明日</button>
+          </div>
           <input type="date" id="dismissal-date-picker" class="input-field date-picker-input" aria-label="選擇生效日期">
-          <button type="button" class="btn-outline date-add-btn" id="date-add-multi-btn" title="同時登記多個日期">＋多日</button>
+          <button type="button" class="btn-outline date-add-btn" id="date-add-multi-btn" title="同時登記多個日期">＋加入多日</button>
         </div>
-        <div id="dismissal-date-chips" class="date-chips" aria-live="polite"></div>
-      </div>
-
-      <!-- Mode Switch -->
-      <div class="entry-mode-tabs" role="tablist" aria-label="登記模式">
-        <button type="button" class="entry-mode-tab active" data-mode="roster" role="tab" aria-selected="true">歸程隊學生調動</button>
-        <button type="button" class="entry-mode-tab" data-mode="temp" role="tab" aria-selected="false">新增臨時跟隊學生</button>
       </div>
 
       <!-- Mode 1: Existing Roster Student Dismissal Change -->
       <div id="mode-roster" class="entry-mode-panel">
-        <div class="simple-section">
-          <label class="simple-label" for="quick-student-search">1. 選擇學生（可多選）</label>
+        <div class="sheet-row">
+          <label class="sheet-label" for="quick-student-search">選取學生（可多選）</label>
           <div class="student-pick-bar">
             <select id="quick-class-filter" class="select-field" aria-label="按班別篩選">
               <option value="">所有班別</option>
@@ -62,30 +102,42 @@
           <div id="quick-student-results" class="quick-search-results"></div>
         </div>
 
-        <div class="simple-section">
-          <span class="simple-label">2. 放學安排</span>
-          <div id="action-preset-grid" class="action-preset-grid" role="radiogroup" aria-label="放學安排">
-            <button type="button" class="action-pill active" data-action="skip:parent_pickup">家長接回</button>
-            <button type="button" class="action-pill" data-action="skip:early_leave">早退</button>
-            <button type="button" class="action-pill" data-action="skip:absent">缺席／請假</button>
-            <button type="button" class="action-pill" data-action="skip:activity">課託／活動</button>
-            <button type="button" class="action-pill" data-action="skip:self_home">自行回家</button>
-            <button type="button" class="action-pill" data-action="skip:school_bus">改乘校車</button>
-            <button type="button" class="action-pill pill-green" data-action="cancel_activity">取消活動照跟隊</button>
-            <button type="button" class="action-pill pill-blue" data-action="transfer:A">臨時轉跟 A 隊</button>
-            <button type="button" class="action-pill pill-blue" data-action="transfer:B">臨時轉跟 B 隊</button>
-            <button type="button" class="action-pill pill-blue" data-action="transfer:C">臨時轉跟 C 隊</button>
+        <div class="sheet-row">
+          <span class="sheet-label">放學安排</span>
+          <div id="action-preset-grid" class="action-groups" role="radiogroup" aria-label="放學安排">
+            <div class="action-group">
+              <span class="action-group-tag">不跟歸程隊</span>
+              <div class="action-preset-row">
+                <button type="button" class="action-pill active" data-action="skip:parent_pickup">家長接回</button>
+                <button type="button" class="action-pill" data-action="skip:early_leave">早退</button>
+                <button type="button" class="action-pill" data-action="skip:absent">缺席／請假</button>
+                <button type="button" class="action-pill" data-action="skip:activity">課託／活動</button>
+                <button type="button" class="action-pill" data-action="skip:self_home">自行回家</button>
+                <button type="button" class="action-pill" data-action="skip:school_bus">改乘校車</button>
+              </div>
+            </div>
+            <div class="action-group">
+              <span class="action-group-tag">照常跟隊／轉隊</span>
+              <div class="action-preset-row">
+                <button type="button" class="action-pill pill-green" data-action="cancel_activity">取消活動照跟隊</button>
+                <button type="button" class="action-pill pill-team-a" data-action="transfer:A">轉跟 A 隊</button>
+                <button type="button" class="action-pill pill-team-b" data-action="transfer:B">轉跟 B 隊</button>
+                <button type="button" class="action-pill pill-team-c" data-action="transfer:C">轉跟 C 隊</button>
+              </div>
+            </div>
           </div>
-          <input type="text" id="dismissal-custom-note" class="input-field simple-note-input" placeholder="補充備註（選填，例如：12:30早退、課託）" maxlength="100">
         </div>
 
-        <button type="button" class="btn-primary full-width" id="submit-roster-change-btn" disabled>確認登記</button>
+        <div class="sheet-footer">
+          <input type="text" id="dismissal-custom-note" class="input-field" placeholder="補充備註（選填，例如：12:30早退、課託）" maxlength="100">
+          <button type="button" class="btn-primary submit-cta" id="submit-roster-change-btn" disabled>確認登記</button>
+        </div>
       </div>
 
       <!-- Mode 2: Temporary Join (Non-roster Student) -->
       <div id="mode-temp" class="entry-mode-panel" style="display:none">
-        <div class="simple-section">
-          <span class="simple-label">填寫臨時跟隊學生資料（原名單未有之學生）</span>
+        <div class="sheet-row">
+          <span class="sheet-label">填寫臨時跟隊學生資料（原名單未有之學生）</span>
           <div class="temp-join-grid">
             <input type="text" id="temp-join-class" class="input-field" placeholder="班級（如 3信）" maxlength="10">
             <input type="text" id="temp-join-number" class="input-field" placeholder="學號（選填）" maxlength="6">
@@ -96,42 +148,28 @@
               <option value="C">加入 C 隊</option>
             </select>
           </div>
-          <input type="text" id="temp-join-note" class="input-field simple-note-input" placeholder="備註（選填，例如：今日跟隨姊姊回家）" maxlength="100">
         </div>
 
-        <button type="button" class="btn-primary full-width" id="submit-temp-join-btn">確認加入臨時隊員</button>
+        <div class="sheet-footer">
+          <input type="text" id="temp-join-note" class="input-field" placeholder="備註（選填，例如：今日跟隨姊姊回家）" maxlength="100">
+          <button type="button" class="btn-primary submit-cta" id="submit-temp-join-btn">確認加入臨時隊員</button>
+        </div>
       </div>
 
       <div id="attendance-import-preview" aria-live="polite" style="display:none"></div>
-    </section>
-
-    <section class="home-team-card" aria-labelledby="home-team-title">
-      <div class="home-team-copy">
-        <h3 id="home-team-title">進入個別隊伍點名</h3>
-        <p>如需點名或查看紀錄，請選擇隊伍。</p>
-      </div>
-      <div class="home-team-controls">
-        <select id="login-team" aria-label="選擇歸程隊">
-          <option value="A" selected>歸程隊A隊</option>
-          <option value="B">歸程隊B隊</option>
-          <option value="C">歸程隊C隊</option>
-        </select>
-        <button id="login-btn" class="btn-primary">進入</button>
-      </div>
-    </section>
-    <section id="pending-home" class="pending-panel" aria-live="polite" hidden></section>
+    </main>
   </div>
 </div>
 
-<!-- ═══ Main App ═══ -->
-<div id="app" style="display:none">
+<!-- ═══ Main Roll-Call App ═══ -->
+<div id="app" style="display:none" data-team="A">
 
-  <!-- Header -->
-  <div class="header-row">
+  <!-- Roll-Call Masthead -->
+  <div class="rollcall-top">
     <div id="header-card" class="header-card">
       <div class="header-left">
-        <div class="header-kicker">學生歸程管理</div>
-        <div class="header-title"><span id="header-team-label">歸程隊C隊</span> 點名系統</div>
+        <div class="header-kicker">中華基督教會基慈小學 · 歸程點名</div>
+        <div class="header-title"><span id="header-team-label">歸程隊A隊</span></div>
         <div class="header-date" id="header-date"></div>
         <div class="progress-bar-wrap">
           <div class="progress-bar" id="header-progress" style="width:0%"></div>
@@ -144,17 +182,18 @@
         <div id="header-skipped-badge" style="display:none"></div>
       </div>
     </div>
-    <div class="header-side-actions">
-      <button class="refresh-btn" id="refresh-btn" title="檢查同步狀態" aria-label="檢查同步狀態">更新</button>
-      <button class="refresh-btn home-back-btn" id="header-home-btn" title="返回首頁登記放學調動或切換隊伍" aria-label="返回首頁">首頁</button>
-    </div>
-  </div>
 
-  <!-- Clock -->
-  <div class="clock-bar">
-    <div class="clock" id="hkt-clock">--:--:--</div>
-    <div class="clock-label">香港時間 HKT</div>
-    <div id="sync-status" class="sync-status connecting" role="status" aria-live="polite">正在連線…</div>
+    <div class="utility-strip">
+      <div class="utility-clock">
+        <span class="clock" id="hkt-clock">--:--:--</span>
+        <span class="clock-label">香港時間</span>
+      </div>
+      <div id="sync-status" class="sync-status connecting" role="status" aria-live="polite">正在連線…</div>
+      <div class="utility-actions">
+        <button class="utility-btn" id="refresh-btn" title="檢查同步狀態" aria-label="檢查同步狀態">更新</button>
+        <button class="utility-btn utility-home" id="header-home-btn" title="返回首頁登記放學調動或切換隊伍" aria-label="返回首頁">返回首頁</button>
+      </div>
+    </div>
   </div>
 
   <section id="pending-app" class="pending-panel" aria-live="polite" hidden></section>
@@ -163,12 +202,12 @@
   <div class="tab-bar" id="tab-bar">
     <button class="tab active" data-tab="list">今日名單</button>
     <button class="tab" data-tab="history">歷史紀錄</button>
-    <button class="tab" data-tab="settings">設定</button>
+    <button class="tab" data-tab="settings">名單設定</button>
   </div>
 
   <!-- ═══ Tab: 今日名單 ═══ -->
   <div id="tab-list" class="tab-content">
-    <div id="list-empty" style="display:none" class="info-box">雲端尚無學生資料，請前往「設定」上傳 CSV 名單。</div>
+    <div id="list-empty" style="display:none" class="info-box">雲端尚無學生資料，請前往「名單設定」上傳 CSV 名單。</div>
     <div id="list-content">
       <div class="filter-row list-filter-row">
         <input type="text" id="list-search" placeholder="搜尋班級或姓名…" class="input-field list-filter-search">
@@ -190,7 +229,7 @@
           <option value="without">沒有活動</option>
         </select>
         <select id="list-filter" class="select-field list-filter-control" aria-label="篩選出席狀態">
-          <option value="all">全部</option>
+          <option value="all">全部狀態</option>
           <option value="absent">未到</option>
           <option value="present">已到</option>
           <option value="skipped">不跟歸程隊</option>
@@ -214,7 +253,7 @@
     </div>
   </div>
 
-  <!-- ═══ Tab: 設定 ═══ -->
+  <!-- ═══ Tab: 名單設定 ═══ -->
   <div id="tab-settings" class="tab-content" style="display:none">
     <h3>下載現有名單</h3>
     <button class="btn-primary full-width" id="export-students-btn">下載現有雲端名單 (CSV)</button>
@@ -241,6 +280,6 @@
 
 </div>
 
-<script type="module" src="app.js?v=20261208-simple-entry"></script>
+<script type="module" src="app.js?v=20261208-collegiate-ui"></script>
 </body>
 </html>

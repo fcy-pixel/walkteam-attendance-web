@@ -861,31 +861,36 @@ function downloadCsv(content, filename) {
 // ═══════════════════════════════════════════════════════════════════════════
 // LOGIN
 // ═══════════════════════════════════════════════════════════════════════════
-function initLogin() {
+function updateHomeTodayLabel() {
+  const el = document.getElementById("home-today-label");
+  if (el) el.textContent = todayLabel();
+}
+
+function enterTeam(team) {
   const screen = document.getElementById("login-screen");
   const app = document.getElementById("app");
-  const teamSel = document.getElementById("login-team");
-  const btn = document.getElementById("login-btn");
+  currentTeam = TEAMS[team] ? team : "A";
+  authenticated = true;
+  students = []; records = {}; computed = []; noteEditing = {}; noteBaselines = {}; studentDetails = {};
+  historyDates = []; historyLoaded = false;
+  activeTab = "list";
+  document.getElementById("history-date").replaceChildren();
+  document.querySelectorAll(".tab").forEach(tab => tab.classList.toggle("active", tab.dataset.tab === "list"));
+  document.querySelectorAll(".tab-content").forEach(tab => { tab.style.display = tab.id === "tab-list" ? "block" : "none"; });
+  localStorage.setItem("wt_team", currentTeam);
+  app.dataset.team = currentTeam;
+  screen.style.display = "none";
+  app.style.display = "block";
+  initApp();
+}
 
-  // 每次進入都預設A隊，使用者需要手動選隊
-  teamSel.value = "A";
+function initLogin() {
   currentTeam = "A";
+  updateHomeTodayLabel();
   initAttendanceImportEvents();
 
-  // 已取消密碼：選隊後按「進入」即可
-  btn.addEventListener("click", () => {
-    currentTeam = teamSel.value;
-    authenticated = true;
-    students = []; records = {}; computed = []; noteEditing = {}; noteBaselines = {}; studentDetails = {};
-    historyDates = []; historyLoaded = false;
-    activeTab = "list";
-    document.getElementById("history-date").replaceChildren();
-    document.querySelectorAll(".tab").forEach(tab => tab.classList.toggle("active", tab.dataset.tab === "list"));
-    document.querySelectorAll(".tab-content").forEach(tab => { tab.style.display = tab.id === "tab-list" ? "block" : "none"; });
-    localStorage.setItem("wt_team", currentTeam);
-    screen.style.display = "none";
-    app.style.display = "block";
-    initApp();
+  document.querySelectorAll("[data-enter-team]").forEach(btn => {
+    btn.addEventListener("click", () => enterTeam(btn.dataset.enterTeam));
   });
 }
 
@@ -893,8 +898,9 @@ function logout() {
   authenticated = false;
   stopListeners();
   localStorage.removeItem("wt_auth");
+  updateHomeTodayLabel();
   document.getElementById("app").style.display = "none";
-  document.getElementById("login-screen").style.display = "flex";
+  document.getElementById("login-screen").style.display = "block";
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1678,10 +1684,11 @@ async function handleQuickStudentSearch() {
 
     resultsEl.innerHTML = matches.map((s, i) => {
       const isSelected = selectedSet.has(studentSelectionKey(s));
+      const teamClass = `team-${String(s.team || "a").toLowerCase()}`;
       return `
         <button type="button" class="quick-search-item${isSelected ? " is-selected" : ""}" data-qs-index="${i}">
           <strong>${escHtml(s.name)}</strong>
-          <span class="ai-team-badge">${escHtml(s.team)}隊</span>
+          <span class="ai-team-badge ${teamClass}">${escHtml(s.team)}隊</span>
           <span>${escHtml(s.class || "")} ${escHtml(s.number || "")}號</span>
           <span class="quick-search-add">${isSelected ? "✓ 已選" : "選取"}</span>
         </button>`;
