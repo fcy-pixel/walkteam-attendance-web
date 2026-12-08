@@ -1,5 +1,4 @@
 import {
-  DISMISSAL_ACTIONS,
   activitiesForWeekday,
   addDaysIso,
   combineAttendanceNotes,
@@ -8,7 +7,6 @@ import {
   getActionMeta,
   normalizeClassKey,
   parseCsv,
-  parseDismissalMessages,
   tempStudentId,
 } from "./attendance-import.js?v=20261208-written-zh";
 import { AttendanceOutbox, makeIntent, makeFirestoreCommit, openOutbox, syncPresentation } from "./sync-engine.js?v=20261208-dismissal-import";
@@ -64,7 +62,7 @@ function showConfigError() {
 
 // ── Constants ────────────────────────────────────────────────────────────────
 const TEAMS = { A: "A隊", B: "B隊", C: "C隊" };
-const APP_VERSION = "2026.12.08-dismissal-import";
+const APP_VERSION = "2026.12.08-simple-entry";
 const WEEKDAYS = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"];
 const STAT_LABEL = { present: "已到", absent: "未到", skipped: "不跟歸程隊" };
 
@@ -78,11 +76,8 @@ let noteEditing = {};
 let csvParsed = null;
 let attendanceFormBusy = false;
 let selectedImportDates = [];
-let draftImportItems = [];
-let draftUnmatched = [];
-let draftDuplicateCount = 0;
-let draftUidSeq = 1;
-let attendanceImportRoster = [];
+let selectedRosterStudents = [];
+let selectedDismissalAction = "skip:parent_pickup";
 let attendanceRosterCache = null;
 let attendanceRosterPromise = null;
 let attendanceRosterCachedAt = 0;
@@ -1505,12 +1500,70 @@ function renderDateChips() {
   });
 }
 
+function studentSelectionKey(student) {
+  return `${student.team}\u0000${student.id}`;
+}
+
+function populateQuickClassFilter(roster) {
+  const sel = document.getElementById("quick-class-filter");
+  if (!sel) return;
+  const saved = sel.value;
+  const classes = [...new Set(roster.map(s => (s.class || "").trim()).filter(Boolean))].sort(compareSchoolClasses);
+  sel.replaceChildren(
+    new Option("所有班別", ""),
+    ...classes.map(c => new Option(c, c)),
+  );
+  if (classes.includes(saved)) sel.value = saved;
+}
+
+function renderSelectedStudentsBar() {
+  const bar = document.getElementById("selected-students-bar");
+  const submitBtn = document.getElementById("submit-roster-change-btn");
+  if (!bar || !submitBtn) return;
+
+  if (!selectedRosterStudents.length) {
+    bar.style.display = "none";
+    bar.innerHTML = "";
+    submitBtn.textContent = "確認登記";
+    submitBtn.disabled = attendanceFormBusy || true;
+    return;
+  }
+
+  bar.style.display = "flex";
+  bar.innerHTML = selectedRosterStudents.map(s => `
+    <span class="selected-student-chip">
+      <strong>${escHtml(s.name)}</strong>
+      <span>${escHtml(s.class || "")}·${escHtml(s.team)}隊</span>
+      <button type="button" class="date-chip-remove" data-unselect="${escHtml(studentSelectionKey(s))}" aria-label="取消選擇 ${escHtml(s.name)}">×</button>
+    </span>`).join("");
+  bar.querySelectorAll("[data-unselect]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.unselect;
+      selectedRosterStudents = selectedRosterStudents.filter(s => studentSelectionKey(s) !== key);
+      renderSelectedStudentsBar();
+      handleQuickStudentSearch();
+    });
+  });
+
+  const actionMeta = getActionMeta(selectedDismissalAction);
+  submitBtn.textContent = `確認登記（${selectedRosterStudents.length} 人 · ${actionMeta.shortLabel}）`;
+  submitBtn.disabled = attendanceFormBusy;
+}
+
 function initAttendanceImportEvents() {
   selectedImportDates = [todayStr()];
+  selectedRosterStudents = [];
+  selectedDismissalAction = "skip:parent_pickup";
+
   const picker = document.getElementById("dismissal-date-picker");
   if (picker) picker.value = selectedImportDates[0];
   renderDateChips();
+  renderSelectedStudentsBar();
 
+  // Preload A/B/C roster in background to populate class dropdown immediately
+  loadAllTeamStudents().then(populateQuickClassFilter).catch(() => {});
+
+  // Date presets
   document.getElementById("date-preset-today")?.addEventListener("click", () => {
     const td = todayStr();
     selectedImportDates = [td];
@@ -1539,7 +1592,6 @@ function initAttendanceImportEvents() {
       renderDateChips();
       showToast(`已加入 ${formatDateChipLabel(val)}`);
     } else {
-      // Advance picker to next day for convenient consecutive multi-day selection
       const next = addDaysIso(val, 1);
       if (picker) picker.value = next;
       selectedImportDates = [...new Set([...selectedImportDates, next])].sort();
@@ -1548,110 +1600,106 @@ function initAttendanceImportEvents() {
     }
   });
 
-  document.getElementById("attendance-names").addEventListener("input", () => setAttendanceFormBusy(false));
-  document.getElementById("process-attendance-list-btn").addEventListener("click", processAttendanceList);
-  document.getElementById("paste-and-parse-btn")?.addEventListener("click", pasteAndParseMessages);
-
-  // Quick cross-team search
-  const quickSearch = document.getElementById("quick-student-search");
-  quickSearch?.addEventListener("input", handleQuickStudentSearch);
-  quickSearch?.addEventListener("focus", () => {
-    loadAllTeamStudents().catch(() => {});
+  // Mode switch tabs
+  document.querySelectorAll(".entry-mode-tab").forEach(tab => {
+    tab.addEventListener("click", () => {
+      const mode = tab.dataset.mode;
+      document.querySelectorAll(".entry-mode-tab").forEach(t => {
+        const active = t.dataset.mode === mode;
+        t.classList.toggle("active", active);
+        t.setAttribute("aria-selected", String(active));
+      });
+      document.getElementById("mode-roster").style.display = mode === "roster" ? "block" : "none";
+      document.getElementById("mode-temp").style.display = mode === "temp" ? "block" : "none";
+    });
   });
 
-  // Manual temp join button
-  document.getElementById("add-temp-join-btn")?.addEventListener("click", handleAddTempJoin);
-}
+  // Class filter & search
+  document.getElementById("quick-class-filter")?.addEventListener("change", handleQuickStudentSearch);
+  document.getElementById("quick-student-search")?.addEventListener("input", handleQuickStudentSearch);
 
-async function pasteAndParseMessages() {
-  if (attendanceFormBusy) return;
-  const textarea = document.getElementById("attendance-names");
-  try {
-    if (!navigator.clipboard?.readText) throw new Error("no-clipboard");
-    const clip = await navigator.clipboard.readText();
-    if (!clip || !clip.trim()) {
-      showToast("剪貼簿沒有文字內容", "error");
-      return;
-    }
-    textarea.value = clip.trim();
-    setAttendanceFormBusy(false);
-    await processAttendanceList();
-  } catch (e) {
-    textarea.focus();
-    showToast("請長按輸入框貼上訊息，再按「解析並配對三隊」");
-  }
+  // Action pills
+  document.querySelectorAll("#action-preset-grid .action-pill").forEach(btn => {
+    btn.addEventListener("click", () => {
+      selectedDismissalAction = btn.dataset.action;
+      document.querySelectorAll("#action-preset-grid .action-pill").forEach(b => b.classList.toggle("active", b === btn));
+      renderSelectedStudentsBar();
+    });
+  });
+
+  // Direct submit buttons
+  document.getElementById("submit-roster-change-btn")?.addEventListener("click", submitRosterChange);
+  document.getElementById("submit-temp-join-btn")?.addEventListener("click", submitTempJoin);
 }
 
 async function handleQuickStudentSearch() {
+  const classSel = document.getElementById("quick-class-filter");
   const input = document.getElementById("quick-student-search");
   const resultsEl = document.getElementById("quick-student-results");
-  if (!input || !resultsEl) return;
-  const q = input.value.trim();
-  if (!q) { resultsEl.innerHTML = ""; return; }
+  if (!resultsEl) return;
+
+  const selectedClass = classSel?.value || "";
+  const q = (input?.value || "").trim();
+  if (!selectedClass && !q) { resultsEl.innerHTML = ""; return; }
 
   try {
     const roster = await loadAllTeamStudents();
+    populateQuickClassFilter(roster);
     const qLower = q.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
     const qClass = normalizeClassKey(q);
-    const matches = roster.filter(s => {
-      const nameNorm = (s.name || "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
-      const clsRaw = (s.class || "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
-      const clsKey = normalizeClassKey(s.class);
-      const numStr = String(s.number || "").trim();
-      const combined = `${clsKey}${numStr}${nameNorm}`;
-      return nameNorm.includes(qLower)
-        || clsRaw.includes(qLower)
-        || (qClass && clsKey.includes(qClass))
-        || numStr === qLower
-        || combined.includes(qLower);
-    }).slice(0, 8);
+    const selectedSet = new Set(selectedRosterStudents.map(studentSelectionKey));
+
+    const matches = roster
+      .filter(s => {
+        if (selectedClass && (s.class || "").trim() !== selectedClass) return false;
+        if (!qLower) return true;
+        const nameNorm = (s.name || "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+        const clsRaw = (s.class || "").normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+        const clsKey = normalizeClassKey(s.class);
+        const numStr = String(s.number || "").trim();
+        const combined = `${clsKey}${numStr}${nameNorm}`;
+        return nameNorm.includes(qLower)
+          || clsRaw.includes(qLower)
+          || (qClass && clsKey.includes(qClass))
+          || numStr === qLower
+          || combined.includes(qLower);
+      })
+      .sort((a, b) => {
+        const classDiff = compareSchoolClasses(a.class, b.class);
+        if (classDiff) return classDiff;
+        return (parseInt(a.number) || 0) - (parseInt(b.number) || 0);
+      })
+      .slice(0, 20);
 
     if (!matches.length) {
-      resultsEl.innerHTML = `<div class="quick-search-empty">找不到相符學生，如需新增非歸程隊學生請使用下方「新增臨時跟隊學生」。</div>`;
+      resultsEl.innerHTML = `<div class="quick-search-empty">找不到相符的歸程隊學生；如需新增原名單未有之學生，請切換至「新增臨時跟隊學生」。</div>`;
       return;
     }
 
-    resultsEl.innerHTML = matches.map((s, i) => `
-      <button type="button" class="quick-search-item" data-qs-index="${i}">
-        <strong>${escHtml(s.name)}</strong>
-        <span class="ai-team-badge">${escHtml(s.team)}隊</span>
-        <span>${escHtml(s.class || "")} ${escHtml(s.number || "")}號</span>
-        <span class="quick-search-add">＋加入預覽</span>
-      </button>`).join("");
+    resultsEl.innerHTML = matches.map((s, i) => {
+      const isSelected = selectedSet.has(studentSelectionKey(s));
+      return `
+        <button type="button" class="quick-search-item${isSelected ? " is-selected" : ""}" data-qs-index="${i}">
+          <strong>${escHtml(s.name)}</strong>
+          <span class="ai-team-badge">${escHtml(s.team)}隊</span>
+          <span>${escHtml(s.class || "")} ${escHtml(s.number || "")}號</span>
+          <span class="quick-search-add">${isSelected ? "✓ 已選" : "選取"}</span>
+        </button>`;
+    }).join("");
 
     resultsEl.querySelectorAll("[data-qs-index]").forEach(btn => {
       btn.addEventListener("click", () => {
         const student = matches[Number(btn.dataset.qsIndex)];
         if (!student) return;
-        const defaultActionSel = document.getElementById("attendance-list-type")?.value || "auto";
-        const action = defaultActionSel === "auto" ? "skip:parent_pickup"
-          : (defaultActionSel === `transfer:${student.team}` ? "cancel_activity" : defaultActionSel);
-        const dates = selectedImportDates.length ? selectedImportDates : [todayStr()];
-        dates.forEach(date => {
-          draftImportItems.push({
-            _uid: draftUidSeq++,
-            checked: true,
-            date,
-            name: student.name,
-            class: student.class || "",
-            number: String(student.number || ""),
-            team: student.team,
-            studentId: student.id,
-            action,
-            targetTeam: getActionMeta(action).targetTeam || "",
-            note: formatDismissalNote(action, { fromTeam: student.team, targetTeam: getActionMeta(action).targetTeam || "" }),
-            noteEdited: false,
-            sourceSnippet: "手動搜尋加入",
-            ambiguous: false,
-            candidates: [],
-            isNewTemp: false,
-          });
-        });
-        input.value = "";
-        resultsEl.innerHTML = "";
-        renderAttendanceImportPreview();
-        setAttendanceFormBusy(false);
-        showToast(`已將 ${student.name} 加入預覽清單`);
+        const key = studentSelectionKey(student);
+        const exists = selectedRosterStudents.some(s => studentSelectionKey(s) === key);
+        if (exists) {
+          selectedRosterStudents = selectedRosterStudents.filter(s => studentSelectionKey(s) !== key);
+        } else {
+          selectedRosterStudents.push(student);
+        }
+        renderSelectedStudentsBar();
+        handleQuickStudentSearch();
       });
     });
   } catch (e) {
@@ -1659,7 +1707,86 @@ async function handleQuickStudentSearch() {
   }
 }
 
-function handleAddTempJoin() {
+function setAttendanceFormBusy(busy) {
+  attendanceFormBusy = busy;
+  const submitRoster = document.getElementById("submit-roster-change-btn");
+  if (submitRoster) submitRoster.disabled = busy || !selectedRosterStudents.length;
+  const submitTemp = document.getElementById("submit-temp-join-btn");
+  if (submitTemp) submitTemp.disabled = busy;
+}
+
+function showEntryResult(title, detail) {
+  const box = document.getElementById("attendance-import-preview");
+  if (!box) return;
+  box.innerHTML = `<div class="ai-apply-success"><strong>${escHtml(title)}</strong><span>${escHtml(detail)}</span></div>`;
+  box.style.display = "block";
+}
+
+async function submitRosterChange() {
+  if (attendanceFormBusy || !selectedRosterStudents.length) return;
+  const dates = selectedImportDates.length ? selectedImportDates : [todayStr()];
+  const customNote = (document.getElementById("dismissal-custom-note")?.value || "").trim();
+  const actionMeta = getActionMeta(selectedDismissalAction);
+
+  // Guard against transferring a student to their own team
+  if (actionMeta.category === "transfer") {
+    const sameTeam = selectedRosterStudents.find(s => s.team === actionMeta.targetTeam);
+    if (sameTeam) {
+      showToast(`${sameTeam.name} 已屬 ${sameTeam.team} 隊，請選擇其他隊伍或改選「取消活動照跟隊」。`, "error");
+      return;
+    }
+  }
+
+  const items = [];
+  selectedRosterStudents.forEach(student => {
+    dates.forEach(date => {
+      items.push({
+        date,
+        name: student.name,
+        class: student.class || "",
+        number: String(student.number || ""),
+        team: student.team,
+        studentId: student.id,
+        action: selectedDismissalAction,
+        targetTeam: actionMeta.targetTeam || "",
+        note: formatDismissalNote(selectedDismissalAction, {
+          detail: customNote,
+          fromTeam: student.team,
+          targetTeam: actionMeta.targetTeam || "",
+        }),
+        isNewTemp: false,
+      });
+    });
+  });
+
+  setAttendanceFormBusy(true);
+  showLoading("正在登記放學調動…");
+  try {
+    const ops = await applyDismissalImport(items);
+    const names = selectedRosterStudents.map(s => s.name).join("、");
+    const dateText = dates.map(formatDateChipLabel).join("、");
+    const summary = `${names}｜${actionMeta.shortLabel}｜${dateText}（共寫入 ${ops.length} 筆紀錄）`;
+    showToast("已完成登記並開始同步", "success");
+    showEntryResult("放學調動已登記", summary);
+
+    selectedRosterStudents = [];
+    const noteEl = document.getElementById("dismissal-custom-note");
+    if (noteEl) noteEl.value = "";
+    const searchEl = document.getElementById("quick-student-search");
+    if (searchEl) searchEl.value = "";
+    renderSelectedStudentsBar();
+    handleQuickStudentSearch();
+  } catch (e) {
+    console.error(e);
+    showToast(`登記失敗：${e.message}`, "error");
+  } finally {
+    hideLoading();
+    setAttendanceFormBusy(false);
+  }
+}
+
+async function submitTempJoin() {
+  if (attendanceFormBusy) return;
   const cls = formatSchoolClass(document.getElementById("temp-join-class")?.value || "");
   const num = (document.getElementById("temp-join-number")?.value || "").trim();
   const name = (document.getElementById("temp-join-name")?.value || "").trim();
@@ -1670,54 +1797,39 @@ function handleAddTempJoin() {
   const dates = selectedImportDates.length ? selectedImportDates : [todayStr()];
   const action = `temp_join:${team}`;
   const sid = tempStudentId({ class: cls, number: num, name });
-  dates.forEach(date => {
-    draftImportItems.push({
-      _uid: draftUidSeq++,
-      checked: true,
-      date,
-      name,
-      class: cls,
-      number: num,
-      team,
-      studentId: sid,
-      action,
-      targetTeam: team,
-      note: customNote || formatDismissalNote(action, { targetTeam: team }),
-      noteEdited: !!customNote,
-      sourceSnippet: "手動新增臨時跟隊",
-      ambiguous: false,
-      candidates: [],
-      isNewTemp: true,
-    });
-  });
-  document.getElementById("temp-join-class").value = "";
-  document.getElementById("temp-join-number").value = "";
-  document.getElementById("temp-join-name").value = "";
-  document.getElementById("temp-join-note").value = "";
-  renderAttendanceImportPreview();
-  setAttendanceFormBusy(false);
-  showToast(`已將臨時隊員 ${name}（${team}隊）加入預覽清單`);
-}
+  const items = dates.map(date => ({
+    date,
+    name,
+    class: cls,
+    number: num,
+    team,
+    studentId: sid,
+    action,
+    targetTeam: team,
+    note: customNote || formatDismissalNote(action, { targetTeam: team }),
+    isNewTemp: true,
+  }));
 
-function setAttendanceFormBusy(busy) {
-  attendanceFormBusy = busy;
-  document.getElementById("attendance-names").disabled = busy;
-  document.getElementById("attendance-list-type").disabled = busy;
-  const pasteBtn = document.getElementById("paste-and-parse-btn");
-  if (pasteBtn) pasteBtn.disabled = busy;
-  document.getElementById("process-attendance-list-btn").disabled = busy || !document.getElementById("attendance-names").value.trim();
-  const applyButton = document.getElementById("apply-ai-attendance-btn");
-  if (applyButton) applyButton.disabled = busy || !draftImportItems.some(item => item.checked);
-}
+  setAttendanceFormBusy(true);
+  showLoading("正在加入臨時隊員…");
+  try {
+    await applyDismissalImport(items);
+    const dateText = dates.map(formatDateChipLabel).join("、");
+    const summary = `${cls ? `${cls} ` : ""}${name}｜臨時加入 ${team} 隊｜${dateText}`;
+    showToast(`已加入臨時隊員 ${name}`, "success");
+    showEntryResult("臨時跟隊學生已登記", summary);
 
-function resetAttendanceImportPreview() {
-  draftImportItems = [];
-  draftUnmatched = [];
-  draftDuplicateCount = 0;
-  attendanceImportRoster = [];
-  const preview = document.getElementById("attendance-import-preview");
-  preview.style.display = "none";
-  preview.innerHTML = "";
+    document.getElementById("temp-join-class").value = "";
+    document.getElementById("temp-join-number").value = "";
+    document.getElementById("temp-join-name").value = "";
+    document.getElementById("temp-join-note").value = "";
+  } catch (e) {
+    console.error(e);
+    showToast(`加入失敗：${e.message}`, "error");
+  } finally {
+    hideLoading();
+    setAttendanceFormBusy(false);
+  }
 }
 
 async function loadAllTeamStudents() {
@@ -1745,245 +1857,6 @@ async function loadAllTeamStudents() {
     .finally(() => { if (attendanceRosterPromise === request) attendanceRosterPromise = null; });
   attendanceRosterPromise = request;
   return request;
-}
-
-async function processAttendanceList() {
-  if (attendanceFormBusy) return;
-  const text = document.getElementById("attendance-names").value;
-  const defaultAction = document.getElementById("attendance-list-type").value;
-  if (!text.trim()) return;
-  setAttendanceFormBusy(true);
-  showLoading("解析訊息並配對 A、B、C 三隊…");
-
-  try {
-    attendanceImportRoster = await loadAllTeamStudents();
-    if (!attendanceImportRoster.length) throw new Error("A、B、C 三隊尚未有學生名單。");
-    const parsed = parseDismissalMessages(text, attendanceImportRoster, {
-      today: todayStr(),
-      defaultDates: selectedImportDates.length ? selectedImportDates : [todayStr()],
-      defaultAction,
-    });
-    draftImportItems = parsed.records.map(rec => ({
-      ...rec,
-      _uid: draftUidSeq++,
-      checked: true,
-      noteEdited: false,
-    }));
-    draftUnmatched = parsed.unmatched;
-    draftDuplicateCount = parsed.duplicateCount;
-    renderAttendanceImportPreview();
-  } catch (e) {
-    console.error(e);
-    showToast(e.message || "訊息解析失敗", "error");
-  } finally {
-    hideLoading();
-    setAttendanceFormBusy(false);
-  }
-}
-
-function actionOptionsForDraft(item) {
-  if (item.isNewTemp) {
-    return DISMISSAL_ACTIONS.filter(a => a.category === "temp_join");
-  }
-  return DISMISSAL_ACTIONS.filter(a => a.category !== "temp_join" && !(a.category === "transfer" && a.targetTeam === item.team));
-}
-
-function badgeClassForAction(actionKey) {
-  const meta = getActionMeta(actionKey);
-  if (meta.category === "activity") return "badge-activity-cancel";
-  if (meta.category === "transfer" || meta.category === "temp_join") return "badge-transfer";
-  return "";
-}
-
-function renderAttendanceImportPreview() {
-  const preview = document.getElementById("attendance-import-preview");
-  if (!draftImportItems.length && !draftUnmatched.length) {
-    preview.style.display = "none";
-    preview.innerHTML = "";
-    return;
-  }
-
-  const checkedItems = draftImportItems.filter(item => item.checked);
-  const uniqueDates = [...new Set(checkedItems.map(item => item.date))].sort();
-  const counts = ["A", "B", "C"].map(team => {
-    let count = 0;
-    checkedItems.forEach(item => {
-      const meta = getActionMeta(item.action);
-      if (item.isNewTemp || meta.category === "temp_join") {
-        if ((meta.targetTeam || item.team) === team) count++;
-      } else {
-        if (item.team === team) count++;
-        if (meta.category === "transfer" && meta.targetTeam === team) count++;
-      }
-    });
-    return { team, count };
-  });
-
-  const rowsHtml = draftImportItems.map(item => {
-    const meta = getActionMeta(item.action);
-    const options = actionOptionsForDraft(item);
-    const candidateSelect = item.ambiguous && item.candidates?.length ? `
-      <select class="select-field draft-inline-select draft-candidate-select" data-uid="${item._uid}" aria-label="選擇同名學生">
-        ${item.candidates.map(c => `<option value="${escHtml(`${c.team}\u0000${c.id}`)}" ${c.team === item.team && c.id === item.studentId ? "selected" : ""}>${escHtml(`${c.class} ${c.number}號 · ${c.team}隊`)}</option>`).join("")}
-      </select>
-      <span class="ai-type-badge badge-warn">同名請核對</span>` : `
-      <span class="ai-team-badge">${item.isNewTemp ? `新臨時·${escHtml(meta.targetTeam || item.team)}隊` : `${escHtml(item.team)}隊`}</span>
-      <span>${escHtml(item.class || "")} ${item.number ? `${escHtml(item.number)}號` : ""}</span>`;
-
-    return `
-      <div class="ai-result-row draft-card${item.checked ? "" : " is-unchecked"}" data-card-uid="${item._uid}">
-        <input type="checkbox" class="ai-result-check" data-uid="${item._uid}" ${item.checked ? "checked" : ""}>
-        <div class="ai-result-main">
-          <div class="ai-result-heading">
-            <strong>${escHtml(item.name)}</strong>
-            ${candidateSelect}
-            <span class="ai-type-badge ${badgeClassForAction(item.action)}">${escHtml(meta.shortLabel)}</span>
-            <button type="button" class="draft-remove-btn" data-remove-uid="${item._uid}" title="移除此項目" aria-label="移除">✕</button>
-          </div>
-          <div class="draft-edit-grid">
-            <input type="date" class="input-field draft-date-input" data-uid="${item._uid}" value="${escHtml(item.date)}" aria-label="生效日期">
-            <select class="select-field draft-action-select" data-uid="${item._uid}" aria-label="放學安排">
-              ${options.map(opt => `<option value="${escHtml(opt.key)}" ${opt.key === item.action ? "selected" : ""}>${escHtml(opt.label)}</option>`).join("")}
-            </select>
-          </div>
-          <input type="text" class="input-field draft-note-input" data-uid="${item._uid}" value="${escHtml(item.note || "")}" placeholder="通報備註…" aria-label="通報備註">
-          ${item.sourceSnippet ? `<div class="draft-snippet">來源：${escHtml(item.sourceSnippet)}</div>` : ""}
-        </div>
-      </div>`;
-  }).join("");
-
-  const dateSummary = uniqueDates.length
-    ? uniqueDates.map(formatDateChipLabel).join("、")
-    : "未選擇項目";
-
-  preview.innerHTML = `
-    <div class="ai-preview-head">
-      <strong>解析核對清單：共 ${checkedItems.length} / ${draftImportItems.length} 筆</strong>
-      <span>生效日期：${escHtml(dateSummary)}</span>
-    </div>
-    <div class="ai-team-summary">${counts.map(item => `<span>${item.team}隊 <strong>${item.count}</strong> 筆</span>`).join("")}</div>
-    ${draftDuplicateCount ? `<p class="caption">已自動略過 ${draftDuplicateCount} 筆重複項目。</p>` : ""}
-    ${draftImportItems.length ? `<div class="ai-result-list">${rowsHtml}</div>` : `<div class="info-box">訊息中未找到屬於 A、B、C 隊的學生；可使用上方「手動搜尋補入／新增臨時跟隊學生」直接加入。</div>`}
-    ${draftUnmatched.length ? `<div class="ai-unmatched"><strong>未配對內容（${draftUnmatched.length}，可能非歸程隊成員）</strong><div>${draftUnmatched.map(item => escHtml(typeof item === "string" ? item : `${item.text || "未知"}`)).join("；")}</div></div>` : ""}
-    ${draftImportItems.length ? `<button type="button" class="btn-primary full-width" id="apply-ai-attendance-btn" ${checkedItems.length ? "" : "disabled"}>確認套用 ${checkedItems.length} 筆放學調動</button>` : ""}`;
-  preview.style.display = "block";
-
-  // Bind interactive controls
-  preview.querySelectorAll(".ai-result-check").forEach(cb => {
-    cb.addEventListener("change", () => {
-      const item = draftImportItems.find(x => x._uid === Number(cb.dataset.uid));
-      if (item) item.checked = cb.checked;
-      renderAttendanceImportPreview();
-      setAttendanceFormBusy(attendanceFormBusy);
-    });
-  });
-
-  preview.querySelectorAll(".draft-remove-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const uid = Number(btn.dataset.removeUid);
-      draftImportItems = draftImportItems.filter(x => x._uid !== uid);
-      renderAttendanceImportPreview();
-      setAttendanceFormBusy(attendanceFormBusy);
-    });
-  });
-
-  preview.querySelectorAll(".draft-candidate-select").forEach(sel => {
-    sel.addEventListener("change", () => {
-      const item = draftImportItems.find(x => x._uid === Number(sel.dataset.uid));
-      if (!item) return;
-      const [team, studentId] = sel.value.split("\u0000");
-      const cand = item.candidates.find(c => c.team === team && c.id === studentId);
-      if (!cand) return;
-      item.team = cand.team;
-      item.studentId = cand.id;
-      item.class = cand.class;
-      item.number = cand.number;
-      if (item.action === `transfer:${cand.team}`) {
-        item.action = "cancel_activity";
-        if (!item.noteEdited) item.note = formatDismissalNote("cancel_activity");
-      }
-      renderAttendanceImportPreview();
-    });
-  });
-
-  preview.querySelectorAll(".draft-date-input").forEach(inp => {
-    inp.addEventListener("change", () => {
-      const item = draftImportItems.find(x => x._uid === Number(inp.dataset.uid));
-      if (item && inp.value) {
-        item.date = inp.value;
-        renderAttendanceImportPreview();
-      }
-    });
-  });
-
-  preview.querySelectorAll(".draft-action-select").forEach(sel => {
-    sel.addEventListener("change", () => {
-      const item = draftImportItems.find(x => x._uid === Number(sel.dataset.uid));
-      if (!item) return;
-      item.action = sel.value;
-      const meta = getActionMeta(sel.value);
-      item.targetTeam = meta.targetTeam || "";
-      if (item.isNewTemp && meta.targetTeam) item.team = meta.targetTeam;
-      if (!item.noteEdited) {
-        item.note = formatDismissalNote(item.action, { fromTeam: item.team, targetTeam: item.targetTeam });
-      }
-      renderAttendanceImportPreview();
-    });
-  });
-
-  preview.querySelectorAll(".draft-note-input").forEach(inp => {
-    inp.addEventListener("input", () => {
-      const item = draftImportItems.find(x => x._uid === Number(inp.dataset.uid));
-      if (item) {
-        item.note = inp.value;
-        item.noteEdited = true;
-      }
-    });
-  });
-
-  document.getElementById("apply-ai-attendance-btn")?.addEventListener("click", confirmAttendanceImportApply);
-}
-
-async function confirmAttendanceImportApply() {
-  if (attendanceFormBusy) return;
-  const selected = draftImportItems.filter(item => item.checked);
-  if (!selected.length) {
-    showToast("請至少勾選一筆調動項目", "error");
-    return;
-  }
-
-  setAttendanceFormBusy(true);
-  showLoading("套用放學調動至雲端…");
-  try {
-    const ops = await applyDismissalImport(selected);
-    const teamText = ["A", "B", "C"]
-      .map(team => `${team}隊 ${ops.filter(op => op.team === team).length} 筆`)
-      .filter(s => !s.endsWith(" 0 筆"))
-      .join("、");
-    const dateText = [...new Set(ops.map(op => op.date))].sort().map(formatDateChipLabel).join("、");
-    const successMessage = `已套用 ${selected.length} 項調動（${teamText}｜${dateText}），已加入同步清單`;
-    showToast(successMessage, "success");
-
-    const remainingUnchecked = draftImportItems.filter(item => !item.checked);
-    draftImportItems = remainingUnchecked;
-    draftUnmatched = [];
-    draftDuplicateCount = 0;
-
-    if (!remainingUnchecked.length) {
-      document.getElementById("attendance-names").value = "";
-      const preview = document.getElementById("attendance-import-preview");
-      preview.innerHTML = `<div class="ai-apply-success"><strong>放學調動已套用並開始同步</strong><span>${escHtml(successMessage)}</span></div>`;
-      preview.style.display = "block";
-    } else {
-      renderAttendanceImportPreview();
-    }
-  } catch (e) {
-    console.error(e);
-    showToast(`套用失敗：${e.message}`, "error");
-  } finally {
-    hideLoading();
-    setAttendanceFormBusy(false);
-  }
 }
 
 async function handleCsvUpload(e) {
