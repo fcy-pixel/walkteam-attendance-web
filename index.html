@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261208-collegiate-ui">
+  <link rel="stylesheet" href="style.css?v=20261208-collapsible">
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
 </head>
@@ -59,13 +59,17 @@
 
     <section id="pending-home" class="pending-panel" aria-live="polite" hidden></section>
 
-    <!-- Dismissal Change Sheet -->
-    <main class="dispatch-sheet" aria-labelledby="home-ai-title">
-      <div class="sheet-header">
+    <!-- Dismissal Change Sheet (Collapsed by default) -->
+    <details class="dispatch-sheet dispatch-collapsible" id="dismissal-sheet">
+      <summary class="sheet-header sheet-toggle" aria-labelledby="home-ai-title">
         <div>
           <h2 id="home-ai-title">登記放學調動</h2>
           <p>即時同步至 A、B、C 三隊當日或指定日期點名冊</p>
         </div>
+        <span class="sheet-toggle-pill" aria-hidden="true"></span>
+      </summary>
+
+      <div class="sheet-mode-bar">
         <div class="entry-mode-tabs" role="tablist" aria-label="登記模式">
           <button type="button" class="entry-mode-tab active" data-mode="roster" role="tab" aria-selected="true">歸程隊學生</button>
           <button type="button" class="entry-mode-tab" data-mode="temp" role="tab" aria-selected="false">臨時跟隊學生</button>
@@ -157,7 +161,7 @@
       </div>
 
       <div id="attendance-import-preview" aria-live="polite" style="display:none"></div>
-    </main>
+    </details>
   </div>
 </div>
 

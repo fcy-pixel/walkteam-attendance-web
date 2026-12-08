@@ -219,6 +219,44 @@ button { -webkit-tap-highlight-color: transparent; }
   border-bottom: 1px solid var(--rule);
 }
 
+.sheet-toggle {
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  border-bottom: 0;
+  background: var(--surface);
+  transition: background .14s;
+}
+.sheet-toggle::-webkit-details-marker { display: none; }
+.sheet-toggle:hover { background: var(--surface-sub); }
+.dispatch-collapsible[open] .sheet-toggle {
+  background: var(--surface-sub);
+  border-bottom: 1px solid var(--rule);
+}
+
+.sheet-toggle-pill {
+  flex: 0 0 auto;
+  padding: 6px 13px;
+  border: 1px solid var(--navy-border);
+  border-radius: 6px;
+  background: var(--navy-soft);
+  color: var(--navy);
+  font-size: .8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sheet-toggle-pill::after { content: "展開登記 ▾"; }
+.dispatch-collapsible[open] .sheet-toggle-pill {
+  border-color: var(--rule-strong);
+  background: var(--surface);
+  color: var(--slate-600);
+}
+.dispatch-collapsible[open] .sheet-toggle-pill::after { content: "收起 ▴"; }
+
+.sheet-mode-bar {
+  padding: 14px 24px 0;
+}
+
 .sheet-header h2 {
   font-size: 1.06rem;
   font-weight: 900;
@@ -1157,12 +1195,14 @@ button { -webkit-tap-highlight-color: transparent; }
   .route-meta span { display: none; }
 
   .sheet-header {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 14px 14px;
+    flex-direction: row;
+    align-items: center;
+    padding: 14px;
     gap: 10px;
   }
-  .entry-mode-tabs { display: grid; grid-template-columns: 1fr 1fr; }
+  .sheet-toggle-pill { padding: 5px 10px; font-size: .74rem; }
+  .sheet-mode-bar { padding: 12px 14px 0; }
+  .entry-mode-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .sheet-row { padding: 14px; }
   .date-quick-bar { flex-wrap: wrap; }
   .student-pick-bar { grid-template-columns: 1fr; }
