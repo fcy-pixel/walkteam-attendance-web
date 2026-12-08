@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>歸程隊 點名</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231e3a5f'/><text x='50' y='64' text-anchor='middle' font-family='Arial' font-size='40' font-weight='700' fill='white'>WT</text></svg>">
-  <link rel="stylesheet" href="style.css?v=20260909-activity-filter">
+  <link rel="stylesheet" href="style.css?v=20261208-dismissal-import">
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
 </head>
@@ -18,28 +18,87 @@
       <div class="login-icon"><img src="school-logo.png" alt="基慈學校校章"></div>
       <div>
         <h2>歸程隊</h2>
-        <p class="login-sub">學生點名及通報</p>
+        <p class="login-sub">學生點名及放學調動</p>
       </div>
     </div>
 
     <section class="home-ai-card" aria-labelledby="home-ai-title">
       <div class="home-section-head">
         <div>
-          <h3 id="home-ai-title">每日缺席及早退名單</h3>
-          <p>輸入姓名清單，同時配對 A、B、C 三隊。核對後可標記為不跟歸程隊。</p>
+          <h3 id="home-ai-title">放學調動快速匯入</h3>
+          <p>直接貼上 WhatsApp／eClass 訊息或姓名清單，自動配對 A、B、C 三隊。支援預約未來日期、取消今日活動及臨時轉隊／跟隊。</p>
         </div>
       </div>
+
       <div class="attendance-names-form">
-        <label for="attendance-list-type">通報類別</label>
-        <select id="attendance-list-type" class="select-field">
-          <option value="absent">缺席</option>
-          <option value="early_leave">早退</option>
-        </select>
-        <label for="attendance-names">學生姓名清單</label>
-        <textarea id="attendance-names" class="input-field" rows="5" maxlength="20000" placeholder="陳大文&#10;李小明" aria-describedby="attendance-names-help"></textarea>
-        <p id="attendance-names-help">一行一個姓名，或用逗號、頓號分隔。英文姓名可保留空格。</p>
+        <div class="import-controls-grid">
+          <div class="import-field">
+            <label for="dismissal-date-picker">預設生效日期</label>
+            <div class="date-quick-bar">
+              <button type="button" class="btn-chip active" id="date-preset-today">今日</button>
+              <button type="button" class="btn-chip" id="date-preset-tomorrow">聽日</button>
+              <input type="date" id="dismissal-date-picker" class="input-field date-picker-input" aria-label="選擇生效日期">
+              <button type="button" class="btn-outline date-add-btn" id="date-add-multi-btn" title="同時套用至多個日期">＋多日</button>
+            </div>
+            <div id="dismissal-date-chips" class="date-chips" aria-live="polite"></div>
+          </div>
+
+          <div class="import-field">
+            <label for="attendance-list-type">預設調動類別</label>
+            <select id="attendance-list-type" class="select-field">
+              <option value="auto" selected>自動偵測訊息內容（建議）</option>
+              <option value="skip:parent_pickup">預設：家長接回（不跟隊）</option>
+              <option value="skip:early_leave">預設：早退（不跟隊）</option>
+              <option value="skip:absent">預設：缺席／請假（不跟隊）</option>
+              <option value="skip:activity">預設：課託／課後活動（不跟隊）</option>
+              <option value="skip:self_home">預設：自行回家（不跟隊）</option>
+              <option value="skip:school_bus">預設：改乘校車（不跟隊）</option>
+              <option value="cancel_activity">預設：照常跟隊（取消活動）</option>
+              <option value="transfer:A">預設：臨時轉跟 A 隊</option>
+              <option value="transfer:B">預設：臨時轉跟 B 隊</option>
+              <option value="transfer:C">預設：臨時轉跟 C 隊</option>
+            </select>
+          </div>
+        </div>
+
+        <label for="attendance-names">WhatsApp／eClass 訊息或姓名清單</label>
+        <textarea id="attendance-names" class="input-field" rows="5" maxlength="30000" placeholder="例：&#10;3信陳大文今日家長接，唔跟隊&#10;4望(12)林小明 12:30早退&#10;5愛張小美聽日課託；2信黃小華活動取消照跟隊&#10;1信新同學星期三臨時跟B隊" aria-describedby="attendance-names-help"></textarea>
+        <p id="attendance-names-help">可直接貼上整段 WhatsApp 群組訊息或 eClass 通告，系統會按三隊名單自動抽人，並識別「聽日／星期三／12月10日」等日期。</p>
       </div>
-      <button class="btn-primary full-width ai-analyze-btn" id="process-attendance-list-btn" disabled>配對 A、B、C 三隊</button>
+
+      <div class="import-action-row">
+        <button type="button" class="btn-outline" id="paste-and-parse-btn">一鍵貼上並解析</button>
+        <button type="button" class="btn-primary ai-analyze-btn" id="process-attendance-list-btn" disabled>解析並配對三隊</button>
+      </div>
+
+      <details class="quick-manual-box" id="quick-manual-box">
+        <summary>手動快搜補入 / 新增臨時跟隊學生</summary>
+        <div class="quick-manual-body">
+          <div class="manual-block">
+            <label for="quick-student-search">跨 A、B、C 三隊快搜（打錯名或只知班號時使用）</label>
+            <input type="text" id="quick-student-search" class="input-field" placeholder="輸入班級（如 3信）、學號或姓名…">
+            <div id="quick-student-results" class="quick-search-results"></div>
+          </div>
+          <div class="manual-block temp-join-block">
+            <div class="manual-block-title">新增臨時跟隊學生（原名單未有之學生）</div>
+            <div class="temp-join-grid">
+              <input type="text" id="temp-join-class" class="input-field" placeholder="班級（如 3信）" maxlength="10">
+              <input type="text" id="temp-join-number" class="input-field" placeholder="學號" maxlength="6">
+              <input type="text" id="temp-join-name" class="input-field" placeholder="學生姓名" maxlength="30">
+              <select id="temp-join-team" class="select-field" aria-label="臨時加入隊伍">
+                <option value="A">加入 A 隊</option>
+                <option value="B">加入 B 隊</option>
+                <option value="C">加入 C 隊</option>
+              </select>
+            </div>
+            <div class="temp-join-foot">
+              <input type="text" id="temp-join-note" class="input-field" placeholder="備註（選填，如：今日跟姊姊返屋企）" maxlength="80">
+              <button type="button" class="btn-outline" id="add-temp-join-btn">加入預覽</button>
+            </div>
+          </div>
+        </div>
+      </details>
+
       <div id="attendance-import-preview" aria-live="polite" style="display:none"></div>
     </section>
 
@@ -82,7 +141,10 @@
         <div id="header-skipped-badge" style="display:none"></div>
       </div>
     </div>
-    <button class="refresh-btn" id="refresh-btn" title="檢查同步狀態" aria-label="檢查同步狀態">更新</button>
+    <div class="header-side-actions">
+      <button class="refresh-btn" id="refresh-btn" title="檢查同步狀態" aria-label="檢查同步狀態">更新</button>
+      <button class="refresh-btn home-back-btn" id="header-home-btn" title="返回首頁輸入放學調動或切換隊伍" aria-label="返回首頁">首頁</button>
+    </div>
   </div>
 
   <!-- Clock -->
@@ -170,12 +232,12 @@
 
     <hr>
     <h3>系統</h3>
-    <button class="btn-outline full-width" id="logout-btn">登出系統</button>
+    <button class="btn-outline full-width" id="logout-btn">返回首頁（放學調動／切換隊伍）</button>
 
   </div>
 
 </div>
 
-<script type="module" src="app.js?v=20261016-roster-activities"></script>
+<script type="module" src="app.js?v=20261208-dismissal-import"></script>
 </body>
 </html>

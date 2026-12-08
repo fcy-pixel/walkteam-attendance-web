@@ -3,6 +3,8 @@
 const GROUPS = {
   status: { status: "absent", time: null },
   note: { dailyNote: "", attendanceImportNote: "" },
+  activity: { activityException: false },
+  temp: { temporaryMember: false, temporaryRemoved: false, temporaryFromTeam: "" },
 };
 
 export function fieldState(record = {}, groups = ["status"]) {
